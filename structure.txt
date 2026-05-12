@@ -1,0 +1,19 @@
+.
+├── backend
+│   ├── app
+│   │   ├── config.py
+│   │   ├── detection.py
+│   │   ├── main.py
+│   │   ├── routes.py
+│   │   └── utils.py
+│   ├── models
+│   └── requirements.txt
+├── cert.pem
+├── frontend
+│   └── index.html
+├── key.pem
+├── README.md
+├── structure.txt
+└── yolov8n.pt
+
+5 directories, 12 files

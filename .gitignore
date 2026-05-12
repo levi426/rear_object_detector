@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+env/
+
+# SSL Certificates (security - don't commit!)
+*.pem
+*.key
+cert.pem
+key.pem
+
+# YOLO Model (too big for git)
+*.pt
+backend/models/*.pt
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+
+# Logs
+*.log

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>RearGuard AI | Obstacle Detection System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+            background: #000000;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            touch-action: pan-x pan-y;
+        }
+
+        .rearguard-container {
+            width: 100%;
+            height: 100vh;
+            position: relative;
+            background: #000;
+            overflow: hidden;
+        }
+
+        #camera-feed {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        #bounding-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .dashboard-panel {
+            position: absolute;
+            bottom: 24px;
+            left: 20px;
+            right: 20px;
+            background: rgba(12, 12, 18, 0.85);
+            backdrop-filter: blur(20px);
+            border-radius: 32px;
+            padding: 20px 24px;
+            z-index: 3;
+            color: white;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            transition: all 0.2s ease;
+        }
+
+        .distance-metric {
+            font-size: 64px;
+            font-weight: 800;
+            letter-spacing: -1px;
+            margin: 8px 0 4px;
+            line-height: 1;
+            font-feature-settings: "tnum";
+        }
+
+        .distance-metric small {
+            font-size: 24px;
+            font-weight: 500;
+        }
+
+        .alert-badge {
+            padding: 12px 20px;
+            border-radius: 80px;
+            font-weight: 700;
+            font-size: 18px;
+            margin: 12px 0 8px;
+            transition: all 0.2s;
+        }
+
+        .alert-danger {
+            background: #e11d48;
+            box-shadow: 0 0 12px rgba(225, 29, 72, 0.6);
+            animation: pulse-red 0.65s infinite;
+        }
+
+        .alert-warning {
+            background: #f97316;
+            box-shadow: 0 0 8px rgba(249, 115, 22, 0.5);
+        }
+
+        .alert-safe {
+            background: #10b981;
+        }
+
+        .info-row {
+            font-size: 15px;
+            opacity: 0.9;
+            margin-top: 8px;
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .multiple-info {
+            font-size: 12px;
+            margin-top: 10px;
+            opacity: 0.8;
+            background: rgba(0,0,0,0.5);
+            padding: 6px 12px;
+            border-radius: 40px;
+            display: inline-block;
+            max-width: 100%;
+        }
+
+        .controls-bar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 3;
+            display: flex;
+            gap: 12px;
+        }
+
+        .action-btn {
+            padding: 12px 22px;
+            font-size: 16px;
+            font-weight: 700;
+            border: none;
+            border-radius: 60px;
+            cursor: pointer;
+            transition: transform 0.15s, opacity 0.2s;
+            backdrop-filter: blur(8px);
+            background: rgba(20, 20, 30, 0.85);
+            color: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+
+        .action-btn:active {
+            transform: scale(0.96);
+        }
+
+        .btn-start {
+            background: #10b981;
+        }
+
+        .btn-stop {
+            background: #ef4444;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.5;
+            transform: none;
+            cursor: not-allowed;
+        }
+
+        .connection-status {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            padding: 6px 14px;
+            border-radius: 40px;
+            font-size: 12px;
+            font-weight: 500;
+            z-index: 3;
+            color: white;
+            letter-spacing: 0.3px;
+        }
+
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; background: #e11d48; }
+            50% { opacity: 0.85; background: #ff2d5a; box-shadow: 0 0 18px #e11d48; }
+        }
+    </style>
+</head>
+<body>
+    <div class="rearguard-container">
+        <video id="camera-feed" autoplay playsinline></video>
+        <canvas id="bounding-canvas"></canvas>
+
+        <div class="controls-bar">
+            <button id="startCameraBtn" class="action-btn btn-start">📷 START</button>
+            <button id="stopCameraBtn" class="action-btn btn-stop" disabled>⏹️ STOP</button>
+        </div>
+
+        <div id="connectionTag" class="connection-status">🔴 CONNECTING...</div>
+
+        <div class="dashboard-panel">
+            <div class="distance-metric">
+                <span id="distanceValue">--</span><small> m</small>
+            </div>
+            <div id="alertBox" class="alert-badge alert-safe">✅ SAFE</div>
+            <div class="info-row">
+                <span id="objectName">no obstacle</span> | 
+                <span id="confidencePercent">0</span>% confidence
+            </div>
+            <div id="multiObjectDisplay" class="multiple-info"></div>
+        </div>
+    </div>
+
+    <script>
+        const BACKEND_URL = `https://${window.location.hostname}:8000`;
+        const videoElement = document.getElementById('camera-feed');
+        const overlayCanvas = document.getElementById('bounding-canvas');
+        const canvasContext = overlayCanvas.getContext('2d');
+        const startButton = document.getElementById('startCameraBtn');
+        const stopButton = document.getElementById('stopCameraBtn');
+        const distanceSpan = document.getElementById('distanceValue');
+        const alertDiv = document.getElementById('alertBox');
+        const objectSpan = document.getElementById('objectName');
+        const confidenceSpan = document.getElementById('confidencePercent');
+        const connectionStatusDiv = document.getElementById('connectionTag');
+        const multiObjectsSpan = document.getElementById('multiObjectDisplay');
+
+        let activeStream = null;
+        let isProcessing = false;
+        let retryCounter = 0;
+        let frameLoopInterval = null;
+
+        async function verifyBackendHealth() {
+            try {
+                const abortCtrl = new AbortController();
+                const timeoutId = setTimeout(() => abortCtrl.abort(), 2800);
+                const response = await fetch(`${BACKEND_URL}/api/health`, { signal: abortCtrl.signal });
+                clearTimeout(timeoutId);
+                if (response.ok) {
+                    connectionStatusDiv.innerHTML = '🟢 CONNECTED';
+                    connectionStatusDiv.style.background = 'rgba(16, 185, 129, 0.8)';
+                    retryCounter = 0;
+                    return true;
+                }
+            } catch (err) {
+                retryCounter++;
+                if (retryCounter > 3) {
+                    connectionStatusDiv.innerHTML = '🔴 DISCONNECTED';
+                    connectionStatusDiv.style.background = 'rgba(239, 68, 68, 0.8)';
+                } else {
+                    connectionStatusDiv.innerHTML = '🟡 RECONNECTING...';
+                    connectionStatusDiv.style.background = 'rgba(245, 158, 11, 0.8)';
+                }
+            }
+            return false;
+        }
+
+        function drawDetectionBoxes(detectionsList, originalVideoWidth, originalVideoHeight) {
+            if (!detectionsList || detectionsList.length === 0) return;
+            const scaleX = overlayCanvas.width / originalVideoWidth;
+            const scaleY = overlayCanvas.height / originalVideoHeight;
+
+            detectionsList.forEach(detection => {
+                if (!detection.bbox || detection.bbox.length !== 4) return;
+                const [xMin, yMin, xMax, yMax] = detection.bbox;
+                const left = xMin * scaleX;
+                const top = yMin * scaleY;
+                const widthBox = (xMax - xMin) * scaleX;
+                const heightBox = (yMax - yMin) * scaleY;
+
+                let borderColor = '#10b981';
+                if (detection.safety_status === 'danger') borderColor = '#ef4444';
+                else if (detection.safety_status === 'warning') borderColor = '#f97316';
+
+                canvasContext.strokeStyle = borderColor;
+                canvasContext.lineWidth = 3;
+                canvasContext.strokeRect(left, top, widthBox, heightBox);
+
+                const labelText = `${detection.class_name} ${detection.distance_m.toFixed(1)}m`;
+                canvasContext.font = 'bold 14px "Segoe UI", system-ui';
+                const textWidth = canvasContext.measureText(labelText).width;
+                canvasContext.fillStyle = borderColor;
+                canvasContext.fillRect(left, top - 24, textWidth + 12, 22);
+                canvasContext.fillStyle = '#ffffff';
+                canvasContext.fillText(labelText, left + 6, top - 8);
+            });
+        }
+
+        async function sendFrameForDetection() {
+            if (!isProcessing || !videoElement.videoWidth || videoElement.videoWidth === 0) {
+                if (isProcessing) setTimeout(sendFrameForDetection, 120);
+                return;
+            }
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = videoElement.videoWidth;
+            tempCanvas.height = videoElement.videoHeight;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(videoElement, 0, 0);
+            const jpegDataUrl = tempCanvas.toDataURL('image/jpeg', 0.55);
+
+            try {
+                const abortCtrl = new AbortController();
+                const timeoutId = setTimeout(() => abortCtrl.abort(), 4800);
+                const backendResponse = await fetch(`${BACKEND_URL}/api/detect`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_data: jpegDataUrl }),
+                    signal: abortCtrl.signal
+                });
+                clearTimeout(timeoutId);
+
+                if (!backendResponse.ok) throw new Error(`HTTP ${backendResponse.status}`);
+                const aiResult = await backendResponse.json();
+
+                if (aiResult.has_detection && aiResult.distance_m !== null) {
+                    distanceSpan.textContent = aiResult.distance_m.toFixed(2);
+                    objectSpan.textContent = aiResult.class_name || 'obstacle';
+                    confidenceSpan.textContent = Math.round(aiResult.confidence * 100);
+
+                    alertDiv.className = `alert-badge alert-${aiResult.safety_status}`;
+                    if (aiResult.safety_status === 'danger') alertDiv.innerHTML = '⚠️ DANGER! STOP IMMEDIATELY';
+                    else if (aiResult.safety_status === 'warning') alertDiv.innerHTML = '⚠️ WARNING! SLOW DOWN';
+                    else alertDiv.innerHTML = '✅ SAFE';
+
+                    if (aiResult.all_detections && aiResult.all_detections.length > 1) {
+                        const shortList = aiResult.all_detections.map(d => `${d.class_name}(${d.distance_m.toFixed(1)}m)`).join(', ');
+                        multiObjectsSpan.innerHTML = `🔍 MULTIPLE: ${shortList}`;
+                    } else {
+                        multiObjectsSpan.innerHTML = '';
+                    }
+
+                    canvasContext.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+                    if (aiResult.all_detections && aiResult.all_detections.length > 0) {
+                        drawDetectionBoxes(aiResult.all_detections, videoElement.videoWidth, videoElement.videoHeight);
+                    }
+                } else {
+                    distanceSpan.textContent = '--';
+                    objectSpan.textContent = 'no obstacle';
+                    confidenceSpan.textContent = '0';
+                    alertDiv.className = 'alert-badge alert-safe';
+                    alertDiv.innerHTML = '✅ SAFE';
+                    multiObjectsSpan.innerHTML = '';
+                    canvasContext.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+                }
+
+                connectionStatusDiv.innerHTML = '🟢 CONNECTED';
+                connectionStatusDiv.style.background = 'rgba(16, 185, 129, 0.8)';
+                retryCounter = 0;
+            } catch (networkError) {
+                retryCounter++;
+                if (retryCounter > 3) {
+                    connectionStatusDiv.innerHTML = '🔴 DISCONNECTED';
+                    connectionStatusDiv.style.background = 'rgba(239, 68, 68, 0.8)';
+                } else {
+                    connectionStatusDiv.innerHTML = '🟡 RECONNECTING...';
+                    connectionStatusDiv.style.background = 'rgba(245, 158, 11, 0.8)';
+                }
+            }
+
+            setTimeout(sendFrameForDetection, 140);
+        }
+
+        function resizeCanvasToMatch() {
+            overlayCanvas.width = videoElement.clientWidth;
+            overlayCanvas.height = videoElement.clientHeight;
+        }
+
+        async function activateRearCamera() {
+            const backendAlive = await verifyBackendHealth();
+            if (!backendAlive) {
+                alert("⚠️ Cannot connect to detection server. Ensure backend is running on port 8000 with HTTPS.");
+                return;
+            }
+
+            try {
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+                videoElement.srcObject = activeStream;
+                await videoElement.play();
+                resizeCanvasToMatch();
+                videoElement.addEventListener('loadedmetadata', resizeCanvasToMatch);
+                window.addEventListener('resize', resizeCanvasToMatch);
+
+                isProcessing = true;
+                startButton.disabled = true;
+                stopButton.disabled = false;
+                sendFrameForDetection();
+            } catch (cameraErr) {
+                alert("Camera access error: " + cameraErr.message);
+            }
+        }
+
+        function shutdownCamera() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(track => track.stop());
+                activeStream = null;
+            }
+            isProcessing = false;
+            startButton.disabled = false;
+            stopButton.disabled = true;
+            videoElement.srcObject = null;
+            canvasContext.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            distanceSpan.textContent = '--';
+            objectSpan.textContent = 'no obstacle';
+            confidenceSpan.textContent = '0';
+            alertDiv.className = 'alert-badge alert-safe';
+            alertDiv.innerHTML = '✅ SAFE';
+            multiObjectsSpan.innerHTML = '';
+        }
+
+        startButton.onclick = activateRearCamera;
+        stopButton.onclick = shutdownCamera;
+
+        setInterval(() => {
+            if (!isProcessing) verifyBackendHealth();
+        }, 5500);
+        verifyBackendHealth();
+    </script>
+</body>
+</html>
